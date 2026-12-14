@@ -350,31 +350,21 @@
         message: (formData.get('message') || '').toString().trim(),
         consent: formData.get('consent') === 'yes',
         consentText: 'I agree that Farzad Behzadi, of RTC Mortgage Brokerage, may contact me by phone, text or email about this enquiry — including by an automated assistant — and that calls may be recorded.',
-        consentAt: new Date().toISOString()
+        consentAt: new Date().toISOString(),
+        // One id per submission: RAS Lend ignores repeats of the same id.
+        submissionId: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)
       };
 
-      // The /api/contact serverless function only exists on hosts like Vercel.
-      // On static hosting (or localhost) it 404s, so fall back to posting
-      // straight to the n8n webhook, which allows cross-origin requests.
-      // Localhost uses n8n's test webhook (requires "Listen for test event"
-      // active in the n8n editor) so local runs never touch production data.
-      const isLocalhost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-      const WEBHOOK_URL = isLocalhost
-        ? 'https://farzadbehzadi.app.n8n.cloud/webhook-test/contact-form'
-        : 'https://farzadbehzadi.app.n8n.cloud/webhook/contact-form';
-      const requestOptions = {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      };
-
+      // /api/contact (a Vercel function) sends the lead to RAS Lend, or emails it to
+      // Farzad if RAS Lend can't be reached. It doesn't exist on static hosting or a
+      // plain local server: run `vercel dev` to test the form locally.
       async function sendLead() {
-        try {
-          const response = await fetch('/api/contact', requestOptions);
-          if (response.ok) return;
-        } catch (err) {}
-        const direct = await fetch(WEBHOOK_URL, requestOptions);
-        if (!direct.ok) throw new Error('Webhook failed with status ' + direct.status);
+        const response = await fetch('/api/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!response.ok) throw new Error('Contact form failed with status ' + response.status);
       }
 
       try {
